@@ -1,0 +1,62 @@
+name: JVN preview
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: jvn-preview
+  cancel-in-progress: true
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o pacote do repositório
+        uses: actions/checkout@v4
+      - name: Preparar o site para o caminho do GitHub Pages
+        run: |
+          mkdir public
+          unzip -q JVN-site-preview-deploy.zip -d public
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          base = "/sitejvnmarcenaria-preview/"
+          for page in Path("public").rglob("*.html"):
+              html = page.read_text(encoding="utf-8")
+              html = re.sub(
+                  r"""((?:href|src|action)=["'])/(?!/)""" ,
+                  lambda match: match.group(1) + base,
+                  html,
+                  flags=re.IGNORECASE,
+              )
+              html = re.sub(
+                  r"(<head[^>]*>)" ,
+                  r'\1\n<meta name="robots" content="noindex,nofollow">',
+                  html,
+                  count=1,
+                  flags=re.IGNORECASE,
+              )
+              page.write_text(html, encoding="utf-8")
+
+          Path("public/robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
+          Path("public/.nojekyll").write_text("", encoding="utf-8")
+          PY
+      - name: Preparar GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Enviar artefato do site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - name: Publicar o preview
+        id: deployment
+        uses: actions/deploy-pages@v4
